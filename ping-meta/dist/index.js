@@ -13970,7 +13970,7 @@ const ini = __nccwpck_require__(8885);
 const toml = __nccwpck_require__(4920);
 
 function getPlainFile(octokit, repo, ref, path) {
-    return octokit.repos.getContent({
+    return octokit.rest.repos.getContent({
         owner: repo.owner, // should be 'robotpy'
         repo: repo.repo,
         ref,
@@ -13987,7 +13987,6 @@ function getPackageName(octokit, repo, ref) {
                     .then(result => result.metadata.name));
 }
 
-// ref https://github.com/peter-evans/repository-dispatch/blob/master/src/main.ts
 async function run() {
     const context = github.context;
 
@@ -14005,11 +14004,16 @@ async function run() {
     try {
         const packageName = await getPackageName(octokit, context.repo, tag);
 
-        await octokit.repos.createDispatchEvent({
+        // Trigger the bump workflow in robotpy-meta directly.
+        await octokit.rest.actions.createWorkflowDispatch({
             owner: 'robotpy',
             repo: 'robotpy-meta',
-            event_type: 'tag',
-            client_payload: {'package_name': packageName, 'package_version': tag}
+            workflow_id: 'bump.yml',
+            ref: 'main',
+            inputs: {
+                'package_name': packageName,
+                'package_version': tag
+            }
         });
 
     } catch(error) {
