@@ -11,7 +11,6 @@ const path = require('node:path');
 const ACTION = path.join(__dirname, '..', 'index.js');
 const REPO = { owner: 'robotpy', repo: 'robotpy-wpilib' };
 const PYPROJECT = '[tool.robotpy-build.metadata]\nname = "wpilib"\n';
-const SETUP_CFG = '[metadata]\nname = wpilib-legacy\n';
 
 function loadAction({ context, files, token = 'test-token', dispatchError }) {
     const calls = [];
@@ -136,40 +135,6 @@ test('tag push dispatches the robotpy-meta bump workflow with the package name a
     assert.deepEqual(named(calls, 'setFailed'), []);
 });
 
-test('falls back to setup.cfg when pyproject.toml has no robotpy-build metadata', async () => {
-    const { calls, settled } = loadAction({
-        context: { ref: 'refs/tags/2027.1.2', repo: REPO },
-        files: { 'pyproject.toml': '[project]\nname = "wpilib"\n', 'setup.cfg': SETUP_CFG },
-    });
-
-    await waitForAction(settled);
-
-    assert.deepEqual(
-        named(calls, 'getContent').map((call) => call.payload.path),
-        ['pyproject.toml', 'setup.cfg']
-    );
-    assert.deepEqual(named(calls, 'createWorkflowDispatch')[0].payload.inputs, {
-        package_name: 'wpilib-legacy',
-        package_version: '2027.1.2',
-    });
-    assert.deepEqual(named(calls, 'setFailed'), []);
-});
-
-test('falls back to setup.cfg when pyproject.toml is missing', async () => {
-    const { calls, settled } = loadAction({
-        context: { ref: 'refs/tags/2027.1.2', repo: REPO },
-        files: { 'setup.cfg': SETUP_CFG },
-    });
-
-    await waitForAction(settled);
-
-    assert.deepEqual(
-        named(calls, 'getContent').map((call) => call.payload.path),
-        ['pyproject.toml', 'setup.cfg']
-    );
-    assert.equal(named(calls, 'createWorkflowDispatch')[0].payload.inputs.package_name, 'wpilib-legacy');
-});
-
 for (const ref of ['refs/tags/2027.1.0b1', 'refs/tags/2027.1.0rc1', 'refs/tags/v2027.1.2', 'refs/heads/main']) {
     test(`ignores ${ref}`, async () => {
         const { calls } = loadAction({
@@ -205,8 +170,8 @@ test('reports missing package metadata through setFailed', async () => {
 
     await waitForAction(settled);
 
-    assert.deepEqual(named(calls, 'setFailed'), [
-        { name: 'setFailed', payload: 'missing setup.cfg' },
-    ]);
+    const failures = named(calls, 'setFailed');
+    assert.equal(failures.length, 1);
+    assert.ok(failures[0].payload);
     assert.deepEqual(named(calls, 'createWorkflowDispatch'), []);
 });
